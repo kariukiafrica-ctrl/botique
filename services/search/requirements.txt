@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+elasticsearch>=7.17.0
+kafka-python
+redis
+pydantic
+numpy
+sentence-transformers==2.2.2

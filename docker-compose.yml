@@ -1,0 +1,112 @@
+version: '3.8'
+
+services:
+  postgres:
+    image: postgres:15
+    environment:
+      POSTGRES_DB: marketplace
+      POSTGRES_USER: marketplace
+      POSTGRES_PASSWORD: marketplace
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    networks:
+      - backend
+
+  redis:
+    image: redis:7
+    networks:
+      - backend
+
+  zookeeper:
+    image: bitnami/zookeeper:latest
+    environment:
+      ALLOW_ANONYMOUS_LOGIN: 'yes'
+    networks:
+      - backend
+
+  kafka:
+    image: bitnami/kafka:latest
+    environment:
+      KAFKA_BROKER_ID: 1
+      KAFKA_ZOOKEEPER_CONNECT: zookeeper:2181
+      KAFKA_LISTENERS: PLAINTEXT://:9092
+      ALLOW_PLAINTEXT_LISTENER: 'yes'
+    depends_on:
+      - zookeeper
+    networks:
+      - backend
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.11.0
+    environment:
+      - discovery.type=single-node
+      - xpack.security.enabled=false
+      - "ES_JAVA_OPTS=-Xms512m -Xmx512m"
+    ulimits:
+      memlock:
+        soft: -1
+        hard: -1
+    ports:
+      - 9200:9200
+    networks:
+      - backend
+
+  backend:
+    build: ./backend
+    command: ./entrypoint.sh
+    volumes:
+      - ./backend:/app
+    ports:
+      - 8000:8000
+    environment:
+      - DATABASE_URL=postgres://marketplace:marketplace@postgres:5432/marketplace
+      - REDIS_URL=redis://redis:6379/0
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - postgres
+      - redis
+      - kafka
+      - elasticsearch
+    networks:
+      - backend
+
+  worker:
+    build: ./backend
+    command: ./entrypoint.sh worker
+    volumes:
+      - ./backend:/app
+    environment:
+      - DATABASE_URL=postgres://marketplace:marketplace@postgres:5432/marketplace
+      - CELERY_BROKER_URL=redis://redis:6379/1
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+    depends_on:
+      - backend
+      - redis
+      - kafka
+    networks:
+      - backend
+
+  semantic-search:
+    build: ./services/search
+    command: uvicorn main:app --host 0.0.0.0 --port 8200
+    volumes:
+      - ./services/search:/app
+    ports:
+      - 8200:8200
+    environment:
+      - ELASTICSEARCH_HOST=http://elasticsearch:9200
+      - KAFKA_BOOTSTRAP_SERVERS=kafka:9092
+      - REDIS_URL=redis://redis:6379/0
+    depends_on:
+      - elasticsearch
+      - kafka
+      - redis
+    networks:
+      - backend
+
+volumes:
+  pgdata:
+
+networks:
+  backend:
+    driver: bridge

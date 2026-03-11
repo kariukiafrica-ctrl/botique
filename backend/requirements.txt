@@ -1,0 +1,13 @@
+Django>=4.2
+djangorestframework
+psycopg2-binary
+celery[redis]
+redis
+kafka-python
+django-cors-headers
+django-environ
+django-rest-framework-simplejwt
+elasticsearch>=7.17.0
+django-elasticsearch-dsl
+requests
+gunicorn
